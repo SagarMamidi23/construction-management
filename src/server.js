@@ -756,7 +756,13 @@ if (require.main === module) {
   (async () => {
     if (drive.enabled()) {
       console.log('[drive] restoring data/ from Google Drive...');
-      await drive.bootstrap({ dbFile: dbm.DB_FILE, excelFile: excel.EXCEL_FILE, uploadDir: dbm.UPLOAD_DIR });
+      try {
+        await drive.bootstrap({ dbFile: dbm.DB_FILE, excelFile: excel.EXCEL_FILE, uploadDir: dbm.UPLOAD_DIR });
+      } catch (err) {
+        console.error('[drive] restore failed - refusing to start with a possibly-blank local state:', err.message);
+        console.error('[drive] starting anyway would risk overwriting the real backup in Drive with an empty one.');
+        process.exit(1);
+      }
     }
     dbm.load();
     await excel.sync();

@@ -144,31 +144,30 @@ async function removeUpload(filename) {
   }
 }
 
-/** Restore last-known data/ files from Drive before the server starts. */
+/**
+ * Restore last-known data/ files from Drive before the server starts.
+ *
+ * A missing file in Drive is not an error - pullFile just returns false, and
+ * db.js/excel.js create fresh defaults as they always do locally. But a
+ * genuine failure (network, auth, a renamed folder) must NOT be swallowed:
+ * if it were, the app would start with a blank local state, and the very
+ * next save would push that blank state to Drive - silently overwriting the
+ * real backup. So any real error here is left to throw, and the caller
+ * must refuse to start the server rather than catch it.
+ */
 async function bootstrap({ dbFile, excelFile, uploadDir }) {
   if (!enabled()) return;
-  try {
-    await pullFile(path.basename(dbFile), dbFile);
-  } catch (err) {
-    console.error('[drive] could not restore database.json:', err.message);
-  }
-  try {
-    await pullFile(path.basename(excelFile), excelFile);
-  } catch (err) {
-    console.error('[drive] could not restore the Excel workbook:', err.message);
-  }
-  try {
-    const folderId = await ensureUploadsFolder();
-    const res = await client().files.list({
-      q: `'${folderId}' in parents and trashed = false`,
-      fields: 'files(id, name)',
-      pageSize: 1000,
-    });
-    for (const file of res.data.files || []) {
-      await pullFile(file.name, path.join(uploadDir, file.name), folderId);
-    }
-  } catch (err) {
-    console.error('[drive] could not restore uploaded photos:', err.message);
+  fs.mkdirSync(uploadDir, { recursive: true });
+  await pullFile(path.basename(dbFile), dbFile);
+  await pullFile(path.basename(excelFile), excelFile);
+  const folderId = await ensureUploadsFolder();
+  const res = await client().files.list({
+    q: `'${folderId}' in parents and trashed = false`,
+    fields: 'files(id, name)',
+    pageSize: 1000,
+  });
+  for (const file of res.data.files || []) {
+    await pullFile(file.name, path.join(uploadDir, file.name), folderId);
   }
 }
 
