@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const drive = require('./drive');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -63,6 +64,7 @@ function save() {
   const tmp = `${DB_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(cache, null, 2));
   fs.renameSync(tmp, DB_FILE);
+  drive.schedulePush(DB_FILE);
 }
 
 function nextId(collection) {

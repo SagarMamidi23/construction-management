@@ -15,6 +15,7 @@ const dbm = require('./db');
 const dates = require('./dates');
 const analytics = require('./analytics');
 const excel = require('./excel');
+const drive = require('./drive');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -337,6 +338,9 @@ app.post('/api/workers', requireAuth, requireAdmin, workerUpload, (req, res, nex
     };
     db.workers.push(worker);
     commit();
+    for (const file of req.files ? Object.values(req.files).flat() : []) {
+      drive.pushUpload(file.path, file.filename);
+    }
     res.status(201).json(worker);
   } catch (err) { discardUploads(req); next(err); }
 });
@@ -377,11 +381,15 @@ app.put('/api/workers/:id', requireAuth, requireAdmin, workerUpload, (req, res, 
       worker[field] = file.filename;
       if (previous) {
         try { fs.unlinkSync(path.join(dbm.UPLOAD_DIR, previous)); } catch { /* ignore */ }
+        drive.removeUpload(previous);
       }
     }
 
     worker.updatedAt = new Date().toISOString();
     commit();
+    for (const file of req.files ? Object.values(req.files).flat() : []) {
+      drive.pushUpload(file.path, file.filename);
+    }
     res.json(worker);
   } catch (err) { discardUploads(req); next(err); }
 });
@@ -401,6 +409,7 @@ app.delete('/api/workers/:id', requireAuth, requireAdmin, (req, res) => {
   for (const field of ['photo', 'aadhaarPhoto']) {
     if (removed[field]) {
       try { fs.unlinkSync(path.join(dbm.UPLOAD_DIR, removed[field])); } catch { /* ignore */ }
+      drive.removeUpload(removed[field]);
     }
   }
   commit();
@@ -744,8 +753,13 @@ app.use((err, req, res, _next) => {
 /* --------------------------------- start --------------------------------- */
 
 if (require.main === module) {
-  dbm.load();
-  excel.sync().then(() => {
+  (async () => {
+    if (drive.enabled()) {
+      console.log('[drive] restoring data/ from Google Drive...');
+      await drive.bootstrap({ dbFile: dbm.DB_FILE, excelFile: excel.EXCEL_FILE, uploadDir: dbm.UPLOAD_DIR });
+    }
+    dbm.load();
+    await excel.sync();
     app.listen(PORT, HOST, () => {
       console.log('');
       console.log('  Construction Management System');
@@ -754,11 +768,19 @@ if (require.main === module) {
       console.log(`  Data file    : ${dbm.DB_FILE}`);
       console.log(`  Excel sheet  : ${excel.EXCEL_FILE}`);
       console.log(`  Photos       : ${dbm.UPLOAD_DIR}`);
+      console.log(`  Google Drive : ${drive.enabled() ? 'syncing' : 'not configured (local disk only)'}`);
       console.log('');
       console.log('  Sign in with  admin / admin123   (change this from Settings)');
       console.log('');
     });
-  });
+  })();
+
+  const shutdown = async () => {
+    try { await drive.flushPending(); } catch { /* best effort */ }
+    process.exit(0);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 module.exports = app;

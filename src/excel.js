@@ -12,6 +12,7 @@
 const fs = require('fs');
 const ExcelJS = require('exceljs');
 const { EXCEL_FILE, load } = require('./db');
+const drive = require('./drive');
 const analytics = require('./analytics');
 const dates = require('./dates');
 
@@ -455,6 +456,7 @@ async function writeNow() {
   const tmp = `${EXCEL_FILE}.tmp`;
   await wb.xlsx.writeFile(tmp);
   fs.renameSync(tmp, EXCEL_FILE);
+  drive.schedulePush(EXCEL_FILE);
   state.writes += 1;
   state.lastSyncedAt = new Date().toISOString();
   state.lastError = null;
